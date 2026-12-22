@@ -6,6 +6,7 @@ import Virtualization
 /// can't say (offline, or not Apple Silicon). The URL points at Apple; the
 /// file still has to be downloaded before `VZMacOSInstaller` will take it.
 func fetchLatestSupportedMacOSRestore() async -> MacOSRestoreChoice? {
+    #if arch(arm64)
     if macosGuestRefusal(hostArchitecture: hostArch()) != nil {
         return nil
     }
@@ -19,6 +20,9 @@ func fetchLatestSupportedMacOSRestore() async -> MacOSRestoreChoice? {
     } catch {
         return nil
     }
+    #else
+    return nil
+    #endif
 }
 
 /// Why a guest can't be started right now, including a Mac that is Apple
@@ -33,6 +37,10 @@ public func macosHostBlockReason() -> String? {
     return nil
 }
 
+// Virtualization's macOS-guest classes (VZMac*) only exist in the arm64
+// slice. The x86_64 half of a universal build still compiles the rest of
+// MacOSGuest; on Intel `make` refuses before any of this would run.
+#if arch(arm64)
 private func macosRestoreVersion(_ image: VZMacOSRestoreImage) -> String {
     let version = image.operatingSystemVersion
     if version.majorVersion > 0 {
@@ -43,6 +51,7 @@ private func macosRestoreVersion(_ image: VZMacOSRestoreImage) -> String {
     }
     return macosVersionFromIPSWName(image.url.absoluteString) ?? ""
 }
+#endif
 
 /// A macOS guest running in this process. Create and use it on the main thread;
 /// Virtualization delivers delegate callbacks on the queue the VM was created on.
@@ -207,7 +216,7 @@ public final class MacOSGuest {
             // A stop during install already finished the guest.
             if !finished {
                 phase = .failed
-                message = (error as? CrabError)?.message ?? error.localizedDescription
+                message = error.message
                 cleanupRuntime()
                 // Drop a named directory only when installation never finished.
                 // A VM that installed and then failed to start is still worth keeping.
@@ -270,6 +279,7 @@ public final class MacOSGuest {
     }
 
     private func bootOrInstall() async throws(CrabError) {
+        #if arch(arm64)
         let layout = MacOSVMLayout(directory: directory)
         if needsInstall {
             guard let imageURL else {
@@ -344,7 +354,12 @@ public final class MacOSGuest {
         if finished { return }
         phase = .running
         message = ""
+        #else
+        throw CrabError(macosGuestRefusal(hostArchitecture: hostArch()) ?? "macOS guests need an Apple Silicon Mac.")
+        #endif
     }
+
+    #if arch(arm64)
 
     private func prepareInstallFiles(layout: MacOSVMLayout, requirements: VZMacOSConfigurationRequirements, image: URL) throws(CrabError) {
         let fm = FileManager.default
@@ -387,6 +402,8 @@ public final class MacOSGuest {
         }
     }
 
+    #endif
+
     private func clampedResources(minimumMemory: UInt64, minimumCPUs: Int) -> (memory: UInt64, cpus: Int) {
         let step: UInt64 = 1024 * 1024
         let wanted = UInt64(plan.memoryMB) * step
@@ -402,6 +419,7 @@ public final class MacOSGuest {
         return (memory, cpus)
     }
 
+    #if arch(arm64)
     private func makeVirtualMachine(platform: VZMacPlatformConfiguration, disk: URL, resources: (memory: UInt64, cpus: Int)) throws(CrabError) -> VZVirtualMachine {
         let config = VZVirtualMachineConfiguration()
         config.platform = platform
@@ -489,6 +507,7 @@ public final class MacOSGuest {
             }
         }
     }
+    #endif
 
     private func startControl() {
         let layout = MacOSVMLayout(directory: directory)

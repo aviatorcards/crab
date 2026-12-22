@@ -943,12 +943,9 @@ public func launchSavedMacOSVM(_ paths: Paths, _ opts: BootOptions, dir: URL) th
 private func openCrabAppOrDropRequest(_ paths: Paths) throws(CrabError) {
     do {
         try openCrabApp()
-    } catch let error as CrabError {
-        try? FileManager.default.removeItem(at: macosLaunchRequestURL(paths))
-        throw error
     } catch {
         try? FileManager.default.removeItem(at: macosLaunchRequestURL(paths))
-        throw CrabError(error.localizedDescription)
+        throw error
     }
 }
 
