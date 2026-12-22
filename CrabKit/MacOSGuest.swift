@@ -207,7 +207,7 @@ public final class MacOSGuest {
             // A stop during install already finished the guest.
             if !finished {
                 phase = .failed
-                message = (error as? CrabError)?.message ?? error.localizedDescription
+                message = error.message
                 cleanupRuntime()
                 // Drop a named directory only when installation never finished.
                 // A VM that installed and then failed to start is still worth keeping.
